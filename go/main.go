@@ -14,36 +14,34 @@ import (
 func main() {
 	portName, err := findArduinoPort()
 	if err != nil {
-		log.Fatalf("Failed to locate the arduino port: %v", err)
+		log.Fatalf("error occurred locating arduino port: %v", err)
 	}
 
-	mode := &serial.Mode{
-		BaudRate: 9600,
-	}
-
-	port, err := serial.Open(portName, mode)
+	port, err := serial.Open(portName, &serial.Mode{BaudRate: 9600})
 	if err != nil {
-		log.Fatalf("Failed to open serial port %s: %v", portName, err)
+		log.Fatalf("failed to open serial port: %v", err)
 	}
 	defer port.Close()
 
-	fmt.Printf("Connected to %s.  Press Ctrl + C to exit.\r\n", portName)
+	fmt.Printf("Connected to %s.  Keys [0-9/c/t/s] Step/Stop | [Ctrl+C] Exit\r\n", portName)
 
 	fd := int(os.Stdin.Fd())
 	oldState, err := term.MakeRaw(fd)
 	if err != nil {
-		log.Fatalf("Failed to set terminal raw mode : %v", err)
+		log.Fatalf("Failed to set raw terminal mode: %v", err)
 	}
 	defer term.Restore(fd, oldState)
 
 	go func() {
-		buf := make([]byte, 256)
+		buf := make([]byte, 128)
 		packet := make([]byte, 0, 5)
+		var dis disassembler
+
 		for {
 			n, err := port.Read(buf)
 			if err != nil {
 				term.Restore(fd, oldState)
-				log.Fatalf("\r\nError reading from serial port: %v", err)
+				log.Fatalf("\r\nerror reading serial port: %v", err)
 			}
 
 			for i := 0; i < n; i++ {
@@ -51,7 +49,14 @@ func main() {
 				packet = append(packet, b)
 				if (b & 0x80) != 0 {
 					if len(packet) == 5 {
-						fmt.Print(formatPacket(packet))
+						addr := (uint16(packet[0]) << 9) | (uint16(packet[1]) << 2) | (uint16(packet[2] >> 5))
+						data := ((packet[2] & 0x1f) << 3) | (packet[3] >> 4)
+						isRead := (packet[4] & 0x02) != 0
+						isSync := (packet[4] & 0x01) != 0
+
+						asm := dis.step(addr, data, isRead, isSync)
+
+						fmt.Print(formatPacket(addr, data, isRead, isSync, asm))
 					}
 					packet = packet[:0]
 				} else if len(packet) >= 5 {
@@ -65,33 +70,29 @@ func main() {
 	for {
 		_, err := os.Stdin.Read(inputBuf)
 		if err != nil {
-			break
+			term.Restore(fd, oldState)
+			log.Fatalf("failed to read stdin: %v", err)
 		}
 
 		if inputBuf[0] == 3 {
-			fmt.Println("Exiting...")
 			break
 		}
 
 		_, err = port.Write(inputBuf)
 		if err != nil {
 			term.Restore(fd, oldState)
-			log.Fatalf("Error writing to serial port: %v", err)
+			log.Fatalf("failed to write to port: %v", err)
 		}
 	}
 }
 
-func formatPacket(pkt []byte) string {
-	addr := (uint16(pkt[0]) << 9) | (uint16(pkt[1]) << 2) | uint16(pkt[2]>>5)
-	data := ((pkt[2] & 0x1f) << 3) | (pkt[3] >> 4)
-
+func formatPacket(addr uint16, data byte, isRead, isSync bool, asm string) string {
 	rw := 'W'
-	if (pkt[4] & 0x02) != 0 {
+	if isRead {
 		rw = 'r'
 	}
-
 	sync := '_'
-	if (pkt[4] & 0x01) != 0 {
+	if isSync {
 		sync = 'O'
 	}
 
@@ -103,13 +104,14 @@ func formatPacket(pkt []byte) string {
 
 	dataBin := fmt.Sprintf("%08b", data)
 
-	return fmt.Sprintf("%s %s %04x %c %c %02x\r\n",
-		addrBin, dataBin, addr, rw, sync, data)
+	if asm != "" {
+		return fmt.Sprintf("%s %s %04x %c %c %02x ; %s\r\n", addrBin, dataBin, addr, rw, sync, data, asm)
+	}
+	return fmt.Sprintf("%s %s %04x %c %c %02x\r\n", addrBin, dataBin, addr, rw, sync, data)
 }
 
 func findArduinoPort() (string, error) {
 	ports, err := enumerator.GetDetailedPortsList()
-
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +120,6 @@ func findArduinoPort() (string, error) {
 		if !port.IsUSB {
 			continue
 		}
-
 		vid := strings.ToUpper(port.VID)
 		if vid == "2341" || vid == "2A03" {
 			return port.Name, nil
@@ -128,5 +129,5 @@ func findArduinoPort() (string, error) {
 			return port.Name, nil
 		}
 	}
-	return "", fmt.Errorf("no Ardiuno port found.")
+	return "", fmt.Errorf("no Arduino port found")
 }
