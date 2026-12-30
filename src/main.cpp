@@ -28,7 +28,7 @@ void onClock() {
 
   uint8_t packet[5];
   packet[0] = (addr >> 9) & 0x7f;
-  packet[1] = (addr >> 2) && 0x7f;
+  packet[1] = (addr >> 2) & 0x7f;
   packet[2] = ((addr & 0x03) <<5) | (data >> 3);
   packet[3] = (data & 0x07) << 4;
 
@@ -92,7 +92,7 @@ void loop() {
       lastToggleTime = currentMillis; 
       clkState = !clkState;
       digitalWrite(CLK_STEP, clkState);
-      if (CLK_STEP == LOW) {
+      if (clkState == LOW) {
         pulsesRemaining--;
       }
     }
