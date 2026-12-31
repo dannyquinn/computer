@@ -17,7 +17,7 @@ func main() {
 		log.Fatalf("error occurred locating arduino port: %v", err)
 	}
 
-	port, err := serial.Open(portName, &serial.Mode{BaudRate: 9600})
+	port, err := serial.Open(portName, &serial.Mode{BaudRate: 115200})
 	if err != nil {
 		log.Fatalf("failed to open serial port: %v", err)
 	}

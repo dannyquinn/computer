@@ -4,7 +4,7 @@
 #define READ_WRITE 3
 #define CPU_SYNC 4
 #define CLK_STEP 5
-#define BAUD_RATE 9600
+#define BAUD_RATE 115200
 
 const unsigned int DATA[] = {37,35,33,31,29,27,25,23};
 const unsigned int ADDR[] = {53,51,49,47,45,43,41,39,46,48,50,52,44,42,40,38};
@@ -12,7 +12,7 @@ const unsigned int ADDR[] = {53,51,49,47,45,43,41,39,46,48,50,52,44,42,40,38};
 int pulsesRemaining = 0;
 bool clkState = LOW;
 unsigned long lastToggleTime = 0;
-const unsigned int PULSE_INTERVAL = 50; 
+const unsigned int PULSE_INTERVAL = 1; 
 
 void onClock() {
   uint16_t addr = 0;
