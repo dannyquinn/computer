@@ -1,0 +1,33 @@
+f ?= main.s
+
+BASE_NAME := $(basename $(notdir $(f)))
+
+OBJECT_FILE := $(BASE_NAME).o
+EXECUTABLE := $(BASE_NAME).out
+
+.PHONY: all, hexdump_output write default
+
+all: $(EXECUTABLE) hexdump_output
+
+$(OBJECT_FILE): $(f)
+	@echo "Assembling $<"
+	ca65 $< -o $@
+
+$(EXECUTABLE): $(OBJECT_FILE)
+	@echo "Linking $@"
+	ld65 -C mem.cfg $< -o $@
+
+hexdump_output: $(EXECUTABLE)
+	@echo "Generating hexdump..."
+	hexdump -C $<
+
+write: $(EXECUTABLE)
+	@echo "Writing $< to ROM chip..."
+	minipro -p AT28C256 -w $<
+
+default: all 
+
+clean: 
+	@echo "Cleaning up..."
+	rm -f *.o *.out
+	
